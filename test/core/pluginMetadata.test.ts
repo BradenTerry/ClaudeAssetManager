@@ -6,13 +6,162 @@ import {
   readInstalledPlugins,
   readCatalogVersions,
   readCatalogPlugins,
+  readMarketplaceManifestPlugins,
+  readAllCatalogPlugins,
   isOutdated,
   readEnabledPlugins,
   readKnownMarketplaces,
   readProjectEnabledPlugins,
   removeEnabledPluginEntry,
-  InstalledPluginInfo
+  InstalledPluginInfo,
+  MarketplaceInfo
 } from '../../src/core/pluginMetadata';
+
+// ---------------------------------------------------------------------------
+// readMarketplaceManifestPlugins
+// ---------------------------------------------------------------------------
+
+describe('readMarketplaceManifestPlugins', () => {
+  function writeManifest(installLocation: string, manifest: unknown): void {
+    writeFile(
+      path.join(installLocation, '.claude-plugin', 'marketplace.json'),
+      JSON.stringify(manifest)
+    );
+  }
+
+  it('reads a third-party manifest and keys ids as name@marketplace', () => {
+    const { root, cleanup } = makeTempDir();
+    try {
+      const loc = path.join(root, 'ui-ux-pro-max-skill');
+      writeManifest(loc, {
+        name: 'ui-ux-pro-max-skill',
+        plugins: [
+          { name: 'ui-ux-pro-max', source: './', version: '2.2.1', description: 'design intelligence' }
+        ]
+      });
+
+      const rows = readMarketplaceManifestPlugins(loc, 'ui-ux-pro-max-skill');
+
+      assert.strictEqual(rows.length, 1);
+      assert.deepStrictEqual(rows[0], {
+        id: 'ui-ux-pro-max@ui-ux-pro-max-skill',
+        name: 'ui-ux-pro-max',
+        marketplace: 'ui-ux-pro-max-skill',
+        version: '2.2.1',
+        description: 'design intelligence'
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('treats a null/absent version as "" and missing description as undefined', () => {
+    const { root, cleanup } = makeTempDir();
+    try {
+      const loc = path.join(root, 'mk');
+      writeManifest(loc, { name: 'mk', plugins: [{ name: 'p', source: './', version: null }] });
+
+      const rows = readMarketplaceManifestPlugins(loc, 'mk');
+
+      assert.strictEqual(rows[0].version, '');
+      assert.strictEqual(rows[0].description, undefined);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('skips entries without a name and ignores non-object entries', () => {
+    const { root, cleanup } = makeTempDir();
+    try {
+      const loc = path.join(root, 'mk');
+      writeManifest(loc, { name: 'mk', plugins: [{ source: './' }, null, 'x', { name: 'ok' }] });
+
+      const rows = readMarketplaceManifestPlugins(loc, 'mk');
+
+      assert.deepStrictEqual(rows.map(r => r.name), ['ok']);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('returns [] for empty inputs, a missing manifest, or no plugins array', () => {
+    const { root, cleanup } = makeTempDir();
+    try {
+      assert.deepStrictEqual(readMarketplaceManifestPlugins('', 'mk'), []);
+      assert.deepStrictEqual(readMarketplaceManifestPlugins(path.join(root, 'x'), ''), []);
+      assert.deepStrictEqual(readMarketplaceManifestPlugins(path.join(root, 'missing'), 'mk'), []);
+
+      const loc = path.join(root, 'noplugins');
+      writeManifest(loc, { name: 'noplugins' });
+      assert.deepStrictEqual(readMarketplaceManifestPlugins(loc, 'noplugins'), []);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// readAllCatalogPlugins
+// ---------------------------------------------------------------------------
+
+describe('readAllCatalogPlugins', () => {
+  function mkInfo(name: string, installLocation: string): MarketplaceInfo {
+    return { name, installLocation, lastUpdated: '' };
+  }
+
+  it('unions manifest plugins with the catalog cache so third-party marketplaces appear', () => {
+    const { root, cleanup } = makeTempDir();
+    try {
+      const catalogPath = path.join(root, 'plugin-catalog-cache.json');
+      writeFile(catalogPath, JSON.stringify({
+        catalog: { plugins: { 'official-a@claude-plugins-official': { version: '1.0.0' } } }
+      }));
+
+      const loc = path.join(root, 'ui-ux-pro-max-skill');
+      writeFile(
+        path.join(loc, '.claude-plugin', 'marketplace.json'),
+        JSON.stringify({ name: 'ui-ux-pro-max-skill', plugins: [{ name: 'ui-ux-pro-max', version: '2.2.1' }] })
+      );
+
+      const known = new Map<string, MarketplaceInfo>([
+        ['claude-plugins-official', mkInfo('claude-plugins-official', path.join(root, 'official-missing'))],
+        ['ui-ux-pro-max-skill', mkInfo('ui-ux-pro-max-skill', loc)]
+      ]);
+
+      const rows = readAllCatalogPlugins(catalogPath, known);
+      const ids = rows.map(r => r.id).sort();
+
+      assert.deepStrictEqual(ids, ['official-a@claude-plugins-official', 'ui-ux-pro-max@ui-ux-pro-max-skill']);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('lets the catalog cache override a manifest entry with the same id', () => {
+    const { root, cleanup } = makeTempDir();
+    try {
+      const catalogPath = path.join(root, 'plugin-catalog-cache.json');
+      writeFile(catalogPath, JSON.stringify({
+        catalog: { plugins: { 'p@mk': { version: '9.9.9', marketplace_entry: { description: 'from-cache' } } } }
+      }));
+
+      const loc = path.join(root, 'mk');
+      writeFile(
+        path.join(loc, '.claude-plugin', 'marketplace.json'),
+        JSON.stringify({ name: 'mk', plugins: [{ name: 'p', version: '1.0.0', description: 'from-manifest' }] })
+      );
+
+      const known = new Map<string, MarketplaceInfo>([['mk', mkInfo('mk', loc)]]);
+      const rows = readAllCatalogPlugins(catalogPath, known);
+
+      assert.strictEqual(rows.length, 1);
+      assert.strictEqual(rows[0].version, '9.9.9');
+      assert.strictEqual(rows[0].description, 'from-cache');
+    } finally {
+      cleanup();
+    }
+  });
+});
 
 // ---------------------------------------------------------------------------
 // readInstalledPlugins

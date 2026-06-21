@@ -84,6 +84,54 @@ export function newAssetRelativePath(type: AssetType, name: string): string {
 }
 
 /**
+ * Creates an empty subdirectory `<parentDir>/<name>` (e.g. a skill's `scripts/`,
+ * `references/`, `assets/`, or any custom-named folder).
+ *
+ * Validates the name with the same rules as `isValidAssetName` and refuses an
+ * existing target. Parent dirs are created as needed. Returns the absolute path.
+ *
+ * Throws:
+ *   - Error('Invalid folder name: <name>') when the name fails validation.
+ *   - Error('...<path> already exists') when the target already exists.
+ */
+export function createSubdirectory(parentDir: string, name: string): string {
+  if (!isValidAssetName(name)) {
+    throw new Error(`Invalid folder name: ${name}`);
+  }
+  const fullPath = path.join(parentDir, name);
+  if (fs.existsSync(fullPath)) {
+    throw new Error(`${fullPath} already exists`);
+  }
+  fs.mkdirSync(fullPath, { recursive: true });
+  return fullPath;
+}
+
+/**
+ * Creates an empty file `<parentDir>/<name>`.
+ *
+ * Validates the name with the same rules as `isValidAssetName` (so dotted names
+ * like `notes.md` are allowed, but path separators and leading dots are not) and
+ * refuses an existing target. Parent dirs are created as needed. Returns the
+ * absolute path.
+ *
+ * Throws:
+ *   - Error('Invalid file name: <name>') when the name fails validation.
+ *   - Error('...<path> already exists') when the target already exists.
+ */
+export function createEmptyFile(parentDir: string, name: string): string {
+  if (!isValidAssetName(name)) {
+    throw new Error(`Invalid file name: ${name}`);
+  }
+  const fullPath = path.join(parentDir, name);
+  if (fs.existsSync(fullPath)) {
+    throw new Error(`${fullPath} already exists`);
+  }
+  fs.mkdirSync(parentDir, { recursive: true });
+  fs.writeFileSync(fullPath, '', 'utf8');
+  return fullPath;
+}
+
+/**
  * Creates a new asset file at `<segmentDir>/<newAssetRelativePath(type, name)>`.
  * Parent directories are created as needed.
  *

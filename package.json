@@ -201,6 +201,38 @@
         "category": "Claude Asset Manager"
       },
       {
+        "command": "claudeAssets.copyPath",
+        "title": "Copy Path",
+        "category": "Claude Asset Manager"
+      },
+      {
+        "command": "claudeAssets.addScriptsFolder",
+        "title": "Add scripts folder",
+        "category": "Claude Asset Manager"
+      },
+      {
+        "command": "claudeAssets.addReferencesFolder",
+        "title": "Add references folder",
+        "category": "Claude Asset Manager"
+      },
+      {
+        "command": "claudeAssets.addAssetsFolder",
+        "title": "Add assets folder",
+        "category": "Claude Asset Manager"
+      },
+      {
+        "command": "claudeAssets.newFolder",
+        "title": "New Folder...",
+        "icon": "$(new-folder)",
+        "category": "Claude Asset Manager"
+      },
+      {
+        "command": "claudeAssets.newFile",
+        "title": "New File...",
+        "icon": "$(new-file)",
+        "category": "Claude Asset Manager"
+      },
+      {
         "command": "claudeAssets.showSectionInfo",
         "title": "What is this?",
         "icon": "$(info)",
@@ -357,7 +389,12 @@
         {
           "command": "claudeAssets.revealInOS",
           "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && (viewItem =~ /^asset-(md|config|workflow)-/ || viewItem =~ /^fs(Dir|File)/ || viewItem == assetPluginsRoot || viewItem == assetPluginsRootOutdated || viewItem == assetProjectsRoot || viewItem == assetProjectFolder || viewItem == assetMarketplace || viewItem == assetMarketplaceOutdated || viewItem == assetProjectPluginsRoot || viewItem == assetProjectMarketplace)",
-          "group": "reveal"
+          "group": "reveal@1"
+        },
+        {
+          "command": "claudeAssets.copyPath",
+          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && (viewItem =~ /^asset-(md|config|workflow)-/ || viewItem =~ /^fs(Dir|File)/ || viewItem =~ /^assetGroup(Skills|Agents|Commands|Workflows)$/ || viewItem =~ /^assetPluginsRoot/ || viewItem == assetProjectsRoot || viewItem == assetProjectFolder || viewItem =~ /^assetMarketplace/ || viewItem == assetProjectPluginsRoot || viewItem == assetProjectMarketplace || viewItem =~ /^assetPluginFolder/ || viewItem =~ /^assetProjectPluginFolder/ || viewItem == registeredRoot)",
+          "group": "reveal@2"
         },
         {
           "command": "claudeAssets.removeDirectory",
@@ -456,7 +493,7 @@
         },
         {
           "command": "claudeAssets.deleteFile",
-          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && (viewItem =~ /^asset-(md|config|workflow)-(global|project|registered)/ || viewItem == fsFile || viewItem == fsFileMd || viewItem == fsDir || viewItem == assetProjectFolder)",
+          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && (viewItem =~ /^asset-(md|config|workflow)-(global|project|registered)/ || viewItem == fsFile || viewItem == fsFileMd || viewItem =~ /^fsDir(SkillRoot|SkillNested)?$/ || viewItem == assetProjectFolder)",
           "group": "zzz_delete"
         },
         {
@@ -488,6 +525,31 @@
           "command": "claudeAssets.createCommand",
           "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && viewItem == assetGroupCommands",
           "group": "create"
+        },
+        {
+          "command": "claudeAssets.addScriptsFolder",
+          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && viewItem == fsDirSkillRoot",
+          "group": "create@1"
+        },
+        {
+          "command": "claudeAssets.addReferencesFolder",
+          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && viewItem == fsDirSkillRoot",
+          "group": "create@2"
+        },
+        {
+          "command": "claudeAssets.addAssetsFolder",
+          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && viewItem == fsDirSkillRoot",
+          "group": "create@3"
+        },
+        {
+          "command": "claudeAssets.newFolder",
+          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && viewItem =~ /^fsDirSkill(Root|Nested)$/",
+          "group": "create@4"
+        },
+        {
+          "command": "claudeAssets.newFile",
+          "when": "(view == claudeAssets.global || view == claudeAssets.workingDirectory || view == claudeAssets.addedDirectories) && viewItem =~ /^fsDirSkill(Root|Nested)$/",
+          "group": "create@5"
         },
         {
           "command": "claudeAssets.showSectionInfo",

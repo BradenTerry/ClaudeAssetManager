@@ -125,6 +125,12 @@ export interface GroupNodeDescriptor {
    * (e.g. ~/.claude/skills). Set on Skill/Subagent/Command groups.
    */
   createTargetDir?: string;
+  /**
+   * The group's backing directory on disk (e.g. ~/.claude/skills, ~/.claude/agents).
+   * Set for every grouped type so the folder's path can be copied/revealed. Unlike
+   * `dirPath`, this does NOT switch the group to lazy fs listing -- it is metadata only.
+   */
+  folderPath?: string;
   /** Summed token usage across this group's assets (for the group's right-aligned total). */
   tokenTotals?: TokenUsage;
 }
@@ -407,7 +413,9 @@ function buildTypeGroups(
           kind: NodeKind.Group,
           assetType: type,
           label: TYPE_LABELS[type]!,
-          children: []
+          children: [],
+          // The group's real (intended) directory, for Copy Path / Reveal.
+          folderPath: targetDir
         };
         // Workflows are read-only: shown even when empty, but never given a create target.
         if (type !== AssetType.Workflow) {
@@ -436,6 +444,7 @@ function buildTypeGroups(
           children: [],
           dirPath,
           createTargetDir: dirPath,
+          folderPath: dirPath,
           tokenTotals: sumTokenUsage(sorted.map(a => a.tokenUsage))
         });
         continue;
@@ -451,6 +460,16 @@ function buildTypeGroups(
       children: sorted.map(buildAssetNode),
       tokenTotals: sumTokenUsage(sorted.map(a => a.tokenUsage))
     };
+    // The group's real backing segment directory (commands/, workflows/), for Copy Path.
+    // Only types with a single backing dir appear in TYPE_SEGMENTS -- Memory has none
+    // (CLAUDE.md lives per-project, not in a flat dir), so its group gets no folderPath.
+    const segName = TYPE_SEGMENTS[type];
+    if (segName) {
+      const folderPath = deriveSegmentRoot(sorted[0].filePath, segName);
+      if (folderPath) {
+        desc.folderPath = folderPath;
+      }
+    }
     // Workflows are read-only -- no create target even though they have a segment dir.
     if (segment && type !== AssetType.Workflow) {
       const targetDir = deriveSegmentRoot(sorted[0].filePath, segment);

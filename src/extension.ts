@@ -13,7 +13,7 @@ import { openPluginManager, PluginManagerDeps } from './webview/pluginManager';
 import { AssetTreeProvider } from './tree/assetTreeProvider';
 import { AssetNode, PluginFolderNode, ContainerNode, GroupNode } from './tree/nodes';
 import { AssetDragAndDropController } from './tree/dragController';
-import { isValidAssetName, createAsset } from './core/assetCreation';
+import { isValidAssetName, createAsset, createSubdirectory, createEmptyFile } from './core/assetCreation';
 import { planDelete, deleteConfirmDetail } from './core/deletePlan';
 import { deleteWithRetry } from './core/deleteWithRetry';
 import { tokenLegendLines } from './core/tokenCount';
@@ -44,7 +44,7 @@ function resolveFsPath(arg: unknown): string | undefined {
     return arg;
   }
   if (arg && typeof arg === 'object') {
-    const node = arg as { resourceUri?: vscode.Uri; filePath?: string; dirPath?: string };
+    const node = arg as { resourceUri?: vscode.Uri; filePath?: string; dirPath?: string; folderPath?: string };
     if (node.resourceUri) {
       return node.resourceUri.fsPath;
     }
@@ -53,6 +53,10 @@ function resolveFsPath(arg: unknown): string | undefined {
     }
     if (typeof node.dirPath === 'string') {
       return node.dirPath;
+    }
+    // Type-group folders (skills/agents/commands/...) expose their backing dir here.
+    if (typeof node.folderPath === 'string') {
+      return node.folderPath;
     }
   }
   return undefined;
@@ -620,6 +624,83 @@ export function activate(context: vscode.ExtensionContext): void {
     });
   }
 
+  // True when a path lives inside the Claude-managed plugins tree (read-only for creation).
+  function isUnderPluginsTree(p: string): boolean {
+    const pluginsRoot = path.join(homeClaudeDir, 'plugins');
+    return p === pluginsRoot || p.startsWith(pluginsRoot + path.sep);
+  }
+
+  // Adds a subfolder to a skill folder (or nested folder). `fixedName` is set for the
+  // scripts/references/assets entries; otherwise the user is prompted for any name.
+  async function handleAddFolder(node: unknown, fixedName?: string): Promise<void> {
+    const parentDir = resolveFsPath(node);
+    if (!parentDir) {
+      vscode.window.showErrorMessage('Could not determine the target folder.');
+      return;
+    }
+    if (isUnderPluginsTree(parentDir)) {
+      vscode.window.showInformationMessage(
+        'Plugin files are managed by Claude. Use the Plugin Manager to install plugins instead.'
+      );
+      return;
+    }
+    let name = fixedName;
+    if (!name) {
+      name = await vscode.window.showInputBox({
+        title: 'New Folder',
+        prompt: 'Enter a name for the new folder (letters, digits, dash, underscore).',
+        ignoreFocusOut: true,
+        validateInput: v => (isValidAssetName(v ?? '') ? undefined : 'Use letters, digits, dash, underscore; no slashes or leading dot.')
+      });
+      if (!name) return;
+    }
+    try {
+      createSubdirectory(parentDir, name);
+    } catch (err) {
+      // A fixed-name folder that already exists is benign -- just inform.
+      if (fixedName && /already exists/i.test(String(err))) {
+        vscode.window.showInformationMessage(`The "${fixedName}" folder already exists.`);
+        return;
+      }
+      vscode.window.showErrorMessage(`Could not create folder: ${err}`);
+      return;
+    }
+    await runScan();
+  }
+
+  // Adds an empty file to a skill folder (or nested folder), prompting for the name.
+  async function handleAddFile(node: unknown): Promise<void> {
+    const parentDir = resolveFsPath(node);
+    if (!parentDir) {
+      vscode.window.showErrorMessage('Could not determine the target folder.');
+      return;
+    }
+    if (isUnderPluginsTree(parentDir)) {
+      vscode.window.showInformationMessage(
+        'Plugin files are managed by Claude. Use the Plugin Manager to install plugins instead.'
+      );
+      return;
+    }
+    const name = await vscode.window.showInputBox({
+      title: 'New File',
+      prompt: 'Enter a file name, including extension (e.g. notes.md).',
+      ignoreFocusOut: true,
+      validateInput: v => (isValidAssetName(v ?? '') ? undefined : 'Use letters, digits, dot, dash, underscore; no slashes or leading dot.')
+    });
+    if (!name) return;
+    let filePath: string;
+    try {
+      filePath = createEmptyFile(parentDir, name);
+    } catch (err) {
+      vscode.window.showErrorMessage(`Could not create file: ${err}`);
+      return;
+    }
+    await runScan();
+    vscode.commands.executeCommand('claudeAssets.openDefault', filePath).then(undefined, (err: unknown) => {
+      vscode.window.showErrorMessage(`Could not open file: ${err}`);
+    });
+  }
+
   // Commands
   context.subscriptions.push(
     globalView,
@@ -719,6 +800,15 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.commands.executeCommand('revealFileInOS', uri).then(undefined, err => {
         vscode.window.showErrorMessage(`Could not reveal: ${err}`);
       });
+    }),
+
+    vscode.commands.registerCommand('claudeAssets.copyPath', async (arg: unknown) => {
+      const targetPath = resolveFsPath(arg);
+      if (!targetPath) {
+        vscode.window.showErrorMessage('Could not copy path: no path.');
+        return;
+      }
+      await vscode.env.clipboard.writeText(targetPath);
     }),
 
     vscode.commands.registerCommand('claudeAssets.updatePlugin', async (node?: PluginFolderNode) => {
@@ -1038,6 +1128,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('claudeAssets.createCommand', async (node?: GroupNode) => {
       await handleCreate(AssetType.Command, node, 'Command');
     }),
+
+    vscode.commands.registerCommand('claudeAssets.addScriptsFolder', (node?: unknown) => handleAddFolder(node, 'scripts')),
+    vscode.commands.registerCommand('claudeAssets.addReferencesFolder', (node?: unknown) => handleAddFolder(node, 'references')),
+    vscode.commands.registerCommand('claudeAssets.addAssetsFolder', (node?: unknown) => handleAddFolder(node, 'assets')),
+    vscode.commands.registerCommand('claudeAssets.newFolder', (node?: unknown) => handleAddFolder(node)),
+    vscode.commands.registerCommand('claudeAssets.newFile', (node?: unknown) => handleAddFile(node)),
 
     vscode.commands.registerCommand('claudeAssets.showSectionInfo', async (node?: { contextValue?: unknown }) => {
       const contextValue = typeof node?.contextValue === 'string' ? node.contextValue : undefined;

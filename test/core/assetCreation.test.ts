@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as path from 'path';
 import * as fs from 'fs';
 import { AssetType } from '../../src/core/types';
-import { isValidAssetName, assetTemplate, createAsset } from '../../src/core/assetCreation';
+import { isValidAssetName, assetTemplate, createAsset, createSubdirectory, createEmptyFile } from '../../src/core/assetCreation';
 import { makeTempDir } from './fixtures';
 
 // ---------------------------------------------------------------------------
@@ -221,5 +221,88 @@ describe('createAsset -- AC6 (error cases)', () => {
 
   it('throws on invalid name (.hidden), no file written', () => {
     assert.throws(() => createAsset(AssetType.Skill, segmentDir, '.hidden'), /invalid asset name/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// createSubdirectory
+// ---------------------------------------------------------------------------
+
+describe('createSubdirectory', () => {
+  let cleanup: () => void;
+  let skillDir: string;
+
+  beforeEach(() => {
+    const tmp = makeTempDir();
+    cleanup = tmp.cleanup;
+    skillDir = path.join(tmp.root, 'skills', 'my-skill');
+    fs.mkdirSync(skillDir, { recursive: true });
+  });
+
+  afterEach(() => cleanup());
+
+  it('creates <parent>/scripts and returns its absolute path', () => {
+    const result = createSubdirectory(skillDir, 'scripts');
+    const expected = path.join(skillDir, 'scripts');
+    assert.strictEqual(result, expected);
+    assert.ok(fs.statSync(result).isDirectory(), 'scripts should be a directory');
+  });
+
+  it('creates parent dirs when the target parent does not yet exist', () => {
+    const nested = path.join(skillDir, 'references');
+    createSubdirectory(nested, 'api');
+    assert.ok(fs.statSync(path.join(nested, 'api')).isDirectory());
+  });
+
+  it('throws when the folder already exists', () => {
+    createSubdirectory(skillDir, 'assets');
+    assert.throws(() => createSubdirectory(skillDir, 'assets'), /already exists/i);
+  });
+
+  it('throws on invalid name (path separator), no dir written', () => {
+    assert.throws(() => createSubdirectory(skillDir, 'a/b'), /invalid folder name/i);
+    assert.ok(!fs.existsSync(path.join(skillDir, 'a')), 'no dir should be created for invalid name');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// createEmptyFile
+// ---------------------------------------------------------------------------
+
+describe('createEmptyFile', () => {
+  let cleanup: () => void;
+  let skillDir: string;
+
+  beforeEach(() => {
+    const tmp = makeTempDir();
+    cleanup = tmp.cleanup;
+    skillDir = path.join(tmp.root, 'skills', 'my-skill');
+    fs.mkdirSync(skillDir, { recursive: true });
+  });
+
+  afterEach(() => cleanup());
+
+  it('creates an empty file with a dotted name and returns its path', () => {
+    const result = createEmptyFile(skillDir, 'notes.md');
+    const expected = path.join(skillDir, 'notes.md');
+    assert.strictEqual(result, expected);
+    assert.ok(fs.existsSync(result), 'notes.md should exist');
+    assert.strictEqual(fs.readFileSync(result, 'utf8'), '', 'file should be empty');
+  });
+
+  it('creates parent dirs when needed', () => {
+    const sub = path.join(skillDir, 'scripts');
+    createEmptyFile(sub, 'run.sh');
+    assert.ok(fs.existsSync(path.join(sub, 'run.sh')));
+  });
+
+  it('throws when the file already exists', () => {
+    createEmptyFile(skillDir, 'a.txt');
+    assert.throws(() => createEmptyFile(skillDir, 'a.txt'), /already exists/i);
+  });
+
+  it('throws on invalid name (leading dot), no file written', () => {
+    assert.throws(() => createEmptyFile(skillDir, '.env'), /invalid file name/i);
+    assert.ok(!fs.existsSync(path.join(skillDir, '.env')));
   });
 });

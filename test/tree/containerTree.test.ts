@@ -2435,6 +2435,62 @@ describe('buildTreeNodes -- AC7: empty global type groups when globalClaudeDir i
 });
 
 // ---------------------------------------------------------------------------
+// folderPath: group's backing dir for Copy Path. Set for types with a single
+// on-disk segment dir (skills/agents/commands/workflows); never for Memory,
+// which spans per-project CLAUDE.md files with no single backing folder.
+// ---------------------------------------------------------------------------
+
+describe('buildTreeNodes -- group folderPath (Copy Path target)', () => {
+  function allGroups(nodes: ReturnType<typeof buildTreeNodes>): GroupNodeDescriptor[] {
+    const out: GroupNodeDescriptor[] = [];
+    const walk = (children: { kind: NodeKind }[]) => {
+      for (const c of children) {
+        if (c.kind === NodeKind.Group) out.push(c as GroupNodeDescriptor);
+        const kids = (c as { children?: { kind: NodeKind }[] }).children;
+        if (kids) walk(kids);
+      }
+    };
+    walk(nodes as unknown as { kind: NodeKind }[]);
+    return out;
+  }
+
+  function groupFor(nodes: ReturnType<typeof buildTreeNodes>, type: AssetType): GroupNodeDescriptor | undefined {
+    return allGroups(nodes).find(g => g.assetType === type);
+  }
+
+  it('Skill/Subagent groups expose their backing segment dir as folderPath', () => {
+    const assets: ClaudeAsset[] = [
+      makeAsset(AssetType.Skill, 'g-skill', '/home/u/.claude/skills/g-skill/SKILL.md', AssetScope.Global, '/home/u/.claude'),
+      makeAsset(AssetType.Subagent, 'g-agent', '/home/u/.claude/agents/g-agent.md', AssetScope.Global, '/home/u/.claude')
+    ];
+    const nodes = buildTreeNodes(assets);
+    assert.strictEqual(groupFor(nodes, AssetType.Skill)!.folderPath, '/home/u/.claude/skills');
+    assert.strictEqual(groupFor(nodes, AssetType.Subagent)!.folderPath, '/home/u/.claude/agents');
+  });
+
+  it('Command/Workflow groups expose their backing segment dir as folderPath', () => {
+    const assets: ClaudeAsset[] = [
+      makeAsset(AssetType.Command, 'g-cmd', '/home/u/.claude/commands/g-cmd.md', AssetScope.Global, '/home/u/.claude'),
+      makeAsset(AssetType.Workflow, 'g-wf', '/home/u/.claude/workflows/g-wf.md', AssetScope.Global, '/home/u/.claude')
+    ];
+    const nodes = buildTreeNodes(assets);
+    assert.strictEqual(groupFor(nodes, AssetType.Command)!.folderPath, '/home/u/.claude/commands');
+    assert.strictEqual(groupFor(nodes, AssetType.Workflow)!.folderPath, '/home/u/.claude/workflows');
+  });
+
+  it('Memory group never gets a folderPath, even though its assets live under a memory/ dir', () => {
+    const assets: ClaudeAsset[] = [
+      makeAsset(AssetType.Memory, 'mem', '/home/u/.claude/projects/proj/memory/notes.md', AssetScope.Project, '/home/u/.claude')
+    ];
+    const nodes = buildTreeNodes(assets);
+    const memGroup = groupFor(nodes, AssetType.Memory);
+    assert.ok(memGroup, 'a Memory group should be produced for the project memory asset');
+    assert.strictEqual(memGroup!.folderPath, undefined,
+      'Memory has no single backing dir, so Copy Path must not target a stale per-project memory/ folder');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // AC8: Working Directory always-visible empty groups when projectClaudeDir is set
 // ---------------------------------------------------------------------------
 

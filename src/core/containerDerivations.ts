@@ -47,6 +47,26 @@ export function derivePluginName(filePath: string): string {
 }
 
 /**
+ * Classify a real directory shown live in the Skills/Agents tree by its relation to a
+ * `skills/` segment, so the tree can gate the "add scripts/references/assets folder" and
+ * "new folder/new file" context-menu commands.
+ *   - 'skill-root'   : an immediate child of a `skills/` dir (the skill's own folder).
+ *   - 'skill-nested' : any deeper directory inside a skill folder.
+ *   - 'other'        : not under a `skills/` segment (e.g. an agents subdirectory).
+ */
+export function classifySkillDir(dirPath: string): 'skill-root' | 'skill-nested' | 'other' {
+  const segs = dirPath.replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+  if (segs.length >= 2 && segs[segs.length - 2] === 'skills') {
+    return 'skill-root';
+  }
+  // Some ancestor (excluding this dir's own trailing name) is a `skills` segment.
+  if (segs.slice(0, -1).includes('skills')) {
+    return 'skill-nested';
+  }
+  return 'other';
+}
+
+/**
  * Result of deriving project identity from a Project- or Registered-scoped asset.
  */
 export interface ProjectInfo {

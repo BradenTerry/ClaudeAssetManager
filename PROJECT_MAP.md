@@ -33,9 +33,13 @@ slash commands from the tree (inline `+` / right-click on a type-group folder).
     name)` (frontmatter + skeleton per type; throws for unsupported types), `newAssetRelativePath`
     (Skill -> `<name>/SKILL.md`, Subagent/Command -> `<name>.md`), and `createAsset(type,
     segmentDir, name)` (validates, refuses an existing target, `mkdir -p` parent, writes the
-    template, returns the absolute path).
+    template, returns the absolute path). `createSubdirectory(parentDir, name)` /
+    `createEmptyFile(parentDir, name)` back the skill-folder "add scripts/references/assets folder"
+    and "new folder/file" context-menu commands (same name validation; refuse an existing target).
   - `containerDerivations.ts` -- `derivePluginName`, `deriveProjectInfo` ({project, worktree}),
-    `deriveMemoryProject`, `isRootLevelAsset`.
+    `deriveMemoryProject`, `isRootLevelAsset`, `classifySkillDir(dirPath)` -> `skill-root` (immediate
+    child of `skills/`) | `skill-nested` (deeper inside a skill) | `other`, used to set the FsDir
+    contextValue that gates the skill-folder add-folder/add-file commands.
   - `pluginMetadata.ts` -- `readInstalledPlugins`, `readCatalogVersions`, `readCatalogPlugins`
     (catalog cache -> available `CatalogPlugin[]` for browsing), `isOutdated`, `readEnabledPlugins`
     (settings.json `enabledPlugins`, id -> bool; disabled only when explicit false),
@@ -106,10 +110,17 @@ slash commands from the tree (inline `+` / right-click on a type-group folder).
 
 ## Interactions / settings
 - Click markdown asset -> `markdown.showPreview`; click config -> open in editor.
-- Commands: refresh, addDirectory, removeDirectory, openFile, openPreview, revealInOS, deleteFile;
+- Commands: refresh, addDirectory, removeDirectory, openFile, openPreview, revealInOS, deleteFile,
+  copyPath (writes a node's absolute path to the clipboard; offered on every real-path node, incl.
+  the type-group folders via `GroupNodeDescriptor.folderPath` -- metadata-only, does NOT trigger the
+  lazy fs listing that `dirPath` does);
   createSkill/createAgent/createCommand (icon `$(add)`, inline `+` and right-click on the matching
   type-group folder -> prompt for a name, `createAsset` under the group's `createTargetDir`,
   re-scan, then open; creation under `~/.claude/plugins` is refused, mirroring the delete guard);
+  skill-folder scaffolding: addScriptsFolder/addReferencesFolder/addAssetsFolder + newFolder/newFile.
+  A skill folder renders as an FsDir with contextValue `fsDirSkillRoot` (immediate child of `skills/`)
+  and offers all five; nested dirs inside a skill are `fsDirSkillNested` and offer only newFolder/newFile;
+  plugin-managed dirs stay `fsDirPlugin` (read-only). The same plugins-tree creation guard applies;
   plugin: updatePlugin, updateAllPlugins, updateMarketplacePlugins, uninstallPlugin, enablePlugin,
   disablePlugin (both scope-aware: append `--scope <project|local>` from the node when set),
   disablePluginForMe (forces `claude plugin disable <id> --scope local`),

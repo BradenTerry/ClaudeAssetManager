@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { AssetType, AssetScope, ClaudeAsset, TokenUsage } from '../core/types';
 import { getSectionInfoByAssetType } from '../core/sectionInfo';
+import { classifySkillDir } from '../core/containerDerivations';
 import { describeTokenUsage, tokenUsageTooltip, tokenLegendLines } from '../core/tokenCount';
 import {
   NodeKind,
@@ -129,12 +130,15 @@ export class GroupNode extends vscode.TreeItem {
   readonly dirPath: string | undefined;
   /** The segment directory where new assets of this type should be created. */
   readonly createTargetDir: string | undefined;
+  /** The group's backing directory on disk, for Copy Path / Reveal. */
+  readonly folderPath: string | undefined;
 
   constructor(desc: GroupNodeDescriptor) {
     super(desc.label, vscode.TreeItemCollapsibleState.Collapsed);
     this.assetType = desc.assetType;
     this.dirPath = desc.dirPath;
     this.createTargetDir = desc.createTargetDir;
+    this.folderPath = desc.folderPath;
     this.children = desc.children.map(c => new AssetNode(c));
     const total = describeTokenUsage(desc.tokenTotals);
     if (total !== undefined) {
@@ -189,7 +193,23 @@ export class FsDirNode extends vscode.TreeItem {
     super(label, vscode.TreeItemCollapsibleState.Collapsed);
     this.dirPath = dirPath;
     this.resourceUri = vscode.Uri.file(dirPath);
-    this.contextValue = underPlugins ? 'fsDirPlugin' : 'fsDir';
+    // Skill folders (and their nested dirs) get distinct contextValues so the tree can
+    // offer "add scripts/references/assets folder" and "new folder/file" commands.
+    // Plugin-managed dirs stay read-only (fsDirPlugin).
+    if (underPlugins) {
+      this.contextValue = 'fsDirPlugin';
+    } else {
+      switch (classifySkillDir(dirPath)) {
+        case 'skill-root':
+          this.contextValue = 'fsDirSkillRoot';
+          break;
+        case 'skill-nested':
+          this.contextValue = 'fsDirSkillNested';
+          break;
+        default:
+          this.contextValue = 'fsDir';
+      }
+    }
     const usage = describeTokenUsage(tokenUsage);
     if (usage !== undefined) {
       this.description = usage;

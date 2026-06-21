@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { derivePluginName, deriveProjectName, deriveProjectInfo, deriveMemoryProjectDir } from '../../src/core/containerDerivations';
+import { derivePluginName, deriveProjectName, deriveProjectInfo, deriveMemoryProjectDir, classifySkillDir } from '../../src/core/containerDerivations';
 import { AssetType, AssetScope, ClaudeAsset } from '../../src/core/types';
 
 function makeAsset(
@@ -11,6 +11,34 @@ function makeAsset(
 ): ClaudeAsset {
   return { type, name, filePath, scope, description: undefined, rootPath };
 }
+
+// ---------------------------------------------------------------------------
+// classifySkillDir
+// ---------------------------------------------------------------------------
+
+describe('classifySkillDir -- skill folder classification', () => {
+  it('immediate child of skills/ is a skill-root', () => {
+    assert.strictEqual(classifySkillDir('/home/u/.claude/skills/my-skill'), 'skill-root');
+  });
+
+  it('deeper dir inside a skill folder is skill-nested', () => {
+    assert.strictEqual(classifySkillDir('/home/u/.claude/skills/my-skill/scripts'), 'skill-nested');
+    assert.strictEqual(classifySkillDir('/home/u/.claude/skills/my-skill/references/api'), 'skill-nested');
+  });
+
+  it('a dir under agents/ (no skills segment) is other', () => {
+    assert.strictEqual(classifySkillDir('/home/u/.claude/agents/team/ops'), 'other');
+  });
+
+  it('a nested folder literally named skills is still skill-nested, not skill-root', () => {
+    assert.strictEqual(classifySkillDir('/home/u/.claude/skills/my-skill/skills'), 'skill-nested');
+  });
+
+  it('handles Windows-style separators and trailing slashes', () => {
+    assert.strictEqual(classifySkillDir('C:\\Users\\u\\.claude\\skills\\my-skill'), 'skill-root');
+    assert.strictEqual(classifySkillDir('/home/u/.claude/skills/my-skill/'), 'skill-root');
+  });
+});
 
 // ---------------------------------------------------------------------------
 // derivePluginName

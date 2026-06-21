@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { scan } from './core/scanner';
 import { buildScanRoots } from './core/scanRoots';
-import { readInstalledPlugins, readCatalogVersions, readCatalogPlugins, isOutdated, readEnabledPlugins, readKnownMarketplaces, removeEnabledPluginEntry, InstalledPluginInfo } from './core/pluginMetadata';
+import { readInstalledPlugins, readCatalogVersions, readAllCatalogPlugins, isOutdated, readEnabledPlugins, readKnownMarketplaces, removeEnabledPluginEntry, InstalledPluginInfo } from './core/pluginMetadata';
 import { isValidPluginId, isValidMarketplaceName, isSafeMarketplaceSource, buildScopedPluginArgs, parseEnabledScopeConflict, normalizePluginScope, computePluginScopePresence, PluginInstallScope } from './core/pluginValidation';
 import { findProjectClaudeDir } from './core/findProjectClaudeDir';
 import { buildMarketplacePluginRows, pageMarketplaceRows } from './core/marketplacePluginView';
@@ -462,8 +462,11 @@ export function activate(context: vscode.ExtensionContext): void {
       const catalogVersionsMap = readCatalogVersions(catalogPath);
 
       const installedMap = readInstalledPlugins(installedPath);
-      const catalogArr = readCatalogPlugins(catalogPath);
       const knownMk = readKnownMarketplaces(mkPath);
+      // Union the official catalog cache with every marketplace's own manifest;
+      // the cache only contains the official catalog, so third-party marketplaces
+      // are otherwise invisible here even though Claude Code's Discover shows them.
+      const catalogArr = readAllCatalogPlugins(catalogPath, knownMk);
 
       // Pick the enabled map per scope, using the owning folder (not always folder[0]).
       let enabledMap: Map<string, boolean>;

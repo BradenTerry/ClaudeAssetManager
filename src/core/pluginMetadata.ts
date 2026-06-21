@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as path from 'path';
 
 export interface MarketplaceInfo {
   name: string;
@@ -129,6 +130,71 @@ export function readCatalogPlugins(filePath: string): CatalogPlugin[] {
     }
     return out;
   } catch { return []; }
+}
+
+/**
+ * Read a single marketplace's own manifest
+ * (`<installLocation>/.claude-plugin/marketplace.json`) and return its plugins as
+ * CatalogPlugin entries keyed "<name>@<marketplaceName>".
+ *
+ * This is the source Claude Code's own plugin browser reads, and unlike
+ * plugin-catalog-cache.json it exists for every added marketplace.
+ * plugin-catalog-cache.json only ever holds the official catalog, so a
+ * third-party marketplace's plugins are invisible without reading its manifest.
+ *
+ * Returns [] if installLocation/marketplaceName is empty or the manifest is
+ * missing, unreadable, malformed, or has no `plugins` array.
+ */
+export function readMarketplaceManifestPlugins(
+  installLocation: string,
+  marketplaceName: string
+): CatalogPlugin[] {
+  if (!installLocation || !marketplaceName) return [];
+  try {
+    const manifestPath = path.join(installLocation, '.claude-plugin', 'marketplace.json');
+    const data = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
+    const plugins = data['plugins'];
+    if (!Array.isArray(plugins)) return [];
+    const out: CatalogPlugin[] = [];
+    for (const entry of plugins) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const e = entry as Record<string, unknown>;
+      const name = typeof e['name'] === 'string' ? e['name'] : '';
+      if (!name) continue;
+      // Manifests may carry a null version (resolved at install time); treat as absent.
+      const version = typeof e['version'] === 'string' ? e['version'] : '';
+      const description = typeof e['description'] === 'string' ? e['description'] : undefined;
+      out.push({ id: `${name}@${marketplaceName}`, name, marketplace: marketplaceName, version, description });
+    }
+    return out;
+  } catch { return []; }
+}
+
+/**
+ * Build the full catalog across every known marketplace: the union (by id) of
+ * each marketplace's manifest plugins and the official plugin-catalog-cache.json.
+ *
+ * Catalog-cache entries win on id conflicts because they carry the official
+ * catalog's richer metadata; manifest entries supply every marketplace the cache
+ * omits (i.e. everything except the official one). This is what lets a freshly
+ * added third-party marketplace show its plugins immediately, matching Claude
+ * Code's own Discover view.
+ */
+export function readAllCatalogPlugins(
+  catalogPath: string,
+  knownMarketplaces: Map<string, MarketplaceInfo>
+): CatalogPlugin[] {
+  const byId = new Map<string, CatalogPlugin>();
+  for (const mk of knownMarketplaces.values()) {
+    for (const p of readMarketplaceManifestPlugins(mk.installLocation, mk.name)) {
+      byId.set(p.id, p);
+    }
+  }
+  // Catalog cache overrides manifest entries on the same id.
+  for (const p of readCatalogPlugins(catalogPath)) {
+    byId.set(p.id, p);
+  }
+  return [...byId.values()];
 }
 
 /**

@@ -2393,6 +2393,19 @@ describe('buildTreeNodes -- AC7: empty global type groups when globalClaudeDir i
     assert.strictEqual(agentGroup!.createTargetDir, path.join(globalClaudeDir, 'agents'), 'createTargetDir should be <globalClaudeDir>/agents');
   });
 
+  it('Subagent group mirrors <globalClaudeDir>/agents even when a nested skill agents/ dir sorts first', () => {
+    const assets = [
+      // Sorts first alphabetically; lives in a skill's own agents/ folder.
+      makeAsset(AssetType.Subagent, 'analyzer', `${globalClaudeDir}/skills/synced/skill-creator/agents/analyzer.md`, AssetScope.Global, globalClaudeDir),
+      makeAsset(AssetType.Subagent, 'reviewer', `${globalClaudeDir}/agents/reviewer.md`, AssetScope.Global, globalClaudeDir)
+    ];
+    const nodes = buildTreeNodes(assets, { installedPlugins: new Map(), outdated: new Set(), globalClaudeDir } as PluginMetadataOptions);
+    const global = (nodes as ContainerNodeDescriptor[]).find(n => n.containerKind === 'global')!;
+    const agentGroup = global.children.find(c => c.kind === NodeKind.Group && (c as GroupNodeDescriptor).assetType === AssetType.Subagent) as GroupNodeDescriptor;
+    assert.strictEqual(agentGroup.dirPath, path.join(globalClaudeDir, 'agents'), 'must list ~/.claude/agents, not skill-creator/agents');
+    assert.strictEqual(agentGroup.createTargetDir, path.join(globalClaudeDir, 'agents'));
+  });
+
   it('An empty Command group IS injected into Global with createTargetDir (create/drop target)', () => {
     const nodes = buildTreeNodes([], { installedPlugins: new Map(), outdated: new Set(), globalClaudeDir } as PluginMetadataOptions);
     const global = (nodes as ContainerNodeDescriptor[]).find(n => n.containerKind === 'global')!;

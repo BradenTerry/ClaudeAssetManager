@@ -760,3 +760,50 @@ description: x
       'p must be found: proj is depth-1 descent, entering .claude flips to inside, unlimited from there');
   });
 });
+
+describe('Scanner -- agents inside a skill folder are not custom agents', () => {
+  let cleanup: () => void;
+  let root: string;
+  let claudeDir: string;
+
+  const agentNames = (workspaces: string[] = []) =>
+    scan(buildScanRoots(claudeDir, [], workspaces), { excludeDirs: DEFAULT_EXCLUDE, followSymlinks: true })
+      .filter(a => a.type === AssetType.Subagent)
+      .map(a => a.name)
+      .sort();
+
+  beforeEach(() => {
+    const tmp = makeTempDir();
+    root = tmp.root;
+    cleanup = tmp.cleanup;
+    claudeDir = path.join(root, '.claude');
+    buildGlobalClaudeDir(claudeDir);
+  });
+
+  afterEach(() => cleanup());
+
+  it('global: keeps agents/reviewer.md and drops a nested skill helper agent', () => {
+    const before = agentNames();
+    const skillDir = path.join(claudeDir, 'skills', 'synced', 'skill-creator');
+    writeFile(path.join(skillDir, 'SKILL.md'), '# Skill Creator');
+    writeFile(path.join(skillDir, 'agents', 'analyzer.md'), '# Analyzer');
+    writeFile(path.join(claudeDir, 'agents', 'reviewer.md'), '# Reviewer');
+    assert.deepStrictEqual(agentNames(), [...before, 'reviewer'].sort());
+  });
+
+  it('plugin: drops a skill helper agent but keeps the plugin\'s own agents/', () => {
+    const before = agentNames();
+    const pluginDir = path.join(claudeDir, 'plugins', 'cache', 'market', 'my-plugin', '1.0.0');
+    writeFile(path.join(pluginDir, 'skills', 'maker', 'SKILL.md'), '# Maker');
+    writeFile(path.join(pluginDir, 'skills', 'maker', 'agents', 'grader.md'), '# Grader');
+    writeFile(path.join(pluginDir, 'agents', 'plugin-agent.md'), '# Plugin agent');
+    assert.deepStrictEqual(agentNames(), [...before, 'plugin-agent'].sort());
+  });
+
+  it('project under a directory named skills/ keeps its custom agents', () => {
+    const before = agentNames();
+    const ws = path.join(root, 'skills', 'proj');
+    writeFile(path.join(ws, '.claude', 'agents', 'ops.md'), '# Ops');
+    assert.deepStrictEqual(agentNames([ws]), [...before, 'ops'].sort());
+  });
+});

@@ -20,7 +20,32 @@ export function scan(roots: ScanRoot[], opts: ScanOptions): ClaudeAsset[] {
     scanDir(root.path, root.scope, root, opts, visited, assets, 0, rootInside, maxDepth);
   }
 
-  return assets;
+  return dropSkillOwnedAgents(assets);
+}
+
+/**
+ * Drop agent files that live inside a skill's own folder (e.g. skill-creator/agents/grader.md).
+ * Those are the skill's helper files, not custom agents, so they must not count as Subagents;
+ * they still show under the skill, whose folder is listed from disk.
+ * Ownership means an ancestor directory holds a recognized SKILL.md, not merely that the path
+ * contains "skills/", which would also match a project that happens to live in such a folder.
+ */
+function dropSkillOwnedAgents(assets: ClaudeAsset[]): ClaudeAsset[] {
+  const skillDirs = new Set(
+    assets.filter(a => a.type === AssetType.Skill).map(a => path.dirname(a.filePath))
+  );
+  if (skillDirs.size === 0) return assets;
+
+  return assets.filter(a => {
+    if (a.type !== AssetType.Subagent) return true;
+    let dir = path.dirname(a.filePath);
+    while (!skillDirs.has(dir)) {
+      const parent = path.dirname(dir);
+      if (parent === dir) return true; // reached the filesystem root
+      dir = parent;
+    }
+    return false;
+  });
 }
 
 function resolveRealPath(filePath: string): string | null {

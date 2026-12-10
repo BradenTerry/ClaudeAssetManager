@@ -435,8 +435,16 @@ function buildTypeGroups(
     // Skills and Agents mirror their backing directory (skills/ or agents/) so
     // every file and subdirectory shows, not just the recognized asset files.
     if (type === AssetType.Skill || type === AssetType.Subagent) {
-      const dirPath = deriveSegmentRoot(sorted[0].filePath, segment!);
+      // When the container's base dir is known, the group mirrors <base>/<segment>. Deriving
+      // it from sorted[0] is only a fallback: it can latch onto an unrelated nested folder
+      // (e.g. a skill's own agents/ dir) and hide the real top-level one.
+      const dirPath = ensureBaseDir
+        ? path.join(ensureBaseDir, segment!)
+        : deriveSegmentRoot(sorted[0].filePath, segment!);
       if (dirPath) {
+        const underDir = ensureBaseDir
+          ? sorted.filter(a => a.filePath.startsWith(dirPath + path.sep) || a.filePath.startsWith(dirPath + '/'))
+          : sorted;
         result.push({
           kind: NodeKind.Group,
           assetType: type,
@@ -445,7 +453,7 @@ function buildTypeGroups(
           dirPath,
           createTargetDir: dirPath,
           folderPath: dirPath,
-          tokenTotals: sumTokenUsage(sorted.map(a => a.tokenUsage))
+          tokenTotals: sumTokenUsage(underDir.map(a => a.tokenUsage))
         });
         continue;
       }

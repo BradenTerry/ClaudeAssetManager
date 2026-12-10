@@ -101,7 +101,7 @@ slash commands from the tree (inline `+` / right-click on a type-group folder).
   open folder has a `.claude` dir, so the Manage Plugins GUI is reachable before anything is enabled.
 
 ## Recognition rules
-- Skill: `**/skills/<name>/SKILL.md`. Subagent: `**/agents/**/*.md`. Command: `**/commands/**/*.md`.
+- Skill: `**/skills/<name>/SKILL.md`. Subagent: `**/agents/**/*.md`, except inside a skill's folder (those are the skill's helper files). Command: `**/commands/**/*.md`.
 - Config: `settings.json` / `settings.local.json` / `keybindings.json` ONLY when the immediate
   parent dir is `.claude` (excludes `.vscode/settings.json` etc.).
 - CLAUDE.md: only the global one, a CLAUDE.md inside a `.claude/`, at a scan root, or at a dir
